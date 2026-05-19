@@ -98,14 +98,67 @@ export const { supabase, proxyUrl } = createProxiedSupabase({
 
 ### `initProxiedSupabase(options?)`
 
-Fetches `/api/bootstrap` from the current origin (or from `options.bootstrapUrl`), constructs a Supabase client pointed at the proxy domain, and returns `{ supabase, proxyUrl, config }`.
+Fetches `/api/bootstrap` from the current origin (or from `options.bootstrapUrl`), constructs a Supabase client pointed at the proxy domain, and returns `{ supabase, proxyUrl, mail, config }`.
 
 | Option | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `bootstrapUrl` | `string` | `${location.origin}/api/bootstrap` | Where to fetch the runtime config |
-| `dev` | `BootstrapConfig` | — | Inline fallback used if the fetch throws |
+| `dev` | `BootstrapConfig` | — | Inline fallback used if the fetch throws (after retries) |
 | `clientOptions` | `SupabaseClientOptions` | — | Forwarded to `createClient` |
 | `fetch` | `typeof fetch` | global `fetch` | Inject for tests |
+| `bootstrapTimeoutMs` | `number` | `8000` | Per-attempt timeout. On expiry the call rejects with `SupabaseProxyBootstrapTimeoutError` |
+| `retries` | `number` | `2` | Additional attempts after the first failed attempt. Only triggered on network errors, timeouts, or 5xx |
+| `retryBackoffMs` | `number` | `500` | Initial delay between retries; doubled per attempt (500 → 1000 → 2000…) |
+| `bootstrapMaxAgeMs` | `number` | `3600000` | How long a persisted (localStorage) entry stays usable. Server `Cache-Control: max-age=N` overrides on a per-entry basis |
+| `bootstrapStaleWhileRevalidate` | `boolean` | `true` | Set to `false` to always wait for a fresh fetch instead of serving a cached entry + revalidating in the background |
+
+### Resilience
+
+`initProxiedSupabase` defends consumers against a slow or failed bootstrap:
+
+- **Timeout.** Each fetch attempt is bounded by `bootstrapTimeoutMs` (default 8s). On expiry the in-flight request is aborted and the call rejects with `SupabaseProxyBootstrapTimeoutError` so you can distinguish it from a generic network failure.
+- **Retry with backoff.** Network errors, timeouts, and 5xx responses are retried up to `retries` times (default 2) with exponential backoff starting at `retryBackoffMs` (default 500ms). 4xx responses are surfaced immediately — they aren't going to fix themselves.
+- **Persisted stale-while-revalidate cache.** In a browser, the resolved bootstrap is written to `localStorage` under `supabase-proxy-bootstrap:<hash-of-url>` with a timestamp. On the next page load, a cached entry within its `maxAge` window is returned immediately while a background revalidation refreshes the cache. This means a flaky bootstrap doesn't gate first paint after the first successful load. Opt out with `bootstrapStaleWhileRevalidate: false`.
+- **Cache-Control awareness.** When the bootstrap response includes `Cache-Control: max-age=N`, that value overrides `bootstrapMaxAgeMs` for the resulting cache entry. The hub currently sends `max-age=30, stale-while-revalidate=60`.
+
+### `resetProxiedSupabase()`
+
+Clears the in-memory cache, any in-flight bootstrap promise, every persisted `localStorage` entry written by this package, and resets the bootstrap state machine to `'idle'`. The next call to `initProxiedSupabase` re-bootstraps from scratch. Use this to recover from a bad bootstrap without forcing a full page reload:
+
+```ts
+import {
+  initProxiedSupabase,
+  resetProxiedSupabase,
+} from '@justin-netage/supabase-proxy-client';
+
+async function recover() {
+  resetProxiedSupabase();
+  return initProxiedSupabase();
+}
+```
+
+### `subscribeBootstrapState(listener)`
+
+Subscribe to bootstrap state transitions so you can render real error UI instead of a spinner that never resolves. The listener is invoked synchronously with the current state on subscription and then on each transition. Returns an unsubscribe function.
+
+```ts
+import { subscribeBootstrapState } from '@justin-netage/supabase-proxy-client';
+
+const unsubscribe = subscribeBootstrapState((state) => {
+  // state: { status: 'idle' | 'loading' | 'ready' | 'error', error?: Error }
+  if (state.status === 'error') {
+    showFatalError(state.error);
+  }
+});
+```
+
+`getBootstrapState()` returns the current state synchronously without subscribing.
+
+### Error classes
+
+- `SupabaseProxyBootstrapError` — base class for all bootstrap failures.
+- `SupabaseProxyBootstrapTimeoutError extends SupabaseProxyBootstrapError` — a fetch attempt exceeded `bootstrapTimeoutMs`. Exposes `.timeoutMs` and `.url`.
+- `SupabaseProxyBootstrapHttpError extends SupabaseProxyBootstrapError` — the bootstrap endpoint returned a non-2xx status. Exposes `.status` and `.statusText`.
 
 ### `createProxiedSupabase(config, clientOptions?)`
 

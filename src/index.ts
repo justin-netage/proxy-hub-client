@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { fetchBootstrap, _resetBootstrapCache } from './bootstrap.js';
+import { fetchBootstrap } from './bootstrap.js';
 import { createProxyUrl } from './proxyUrl.js';
 import { createMailClient } from './mail.js';
 import type {
@@ -10,6 +10,8 @@ import type {
 
 export type {
   BootstrapConfig,
+  BootstrapState,
+  BootstrapStateListener,
   InitOptions,
   InitResult,
   SendMailInput,
@@ -18,7 +20,16 @@ export type {
   CreateMailClientOptions,
 } from './types.js';
 export { createProxyUrl } from './proxyUrl.js';
-export { fetchBootstrap, _resetBootstrapCache } from './bootstrap.js';
+export {
+  fetchBootstrap,
+  resetProxiedSupabase,
+  subscribeBootstrapState,
+  getBootstrapState,
+  SupabaseProxyBootstrapError,
+  SupabaseProxyBootstrapTimeoutError,
+  SupabaseProxyBootstrapHttpError,
+  _resetBootstrapCache,
+} from './bootstrap.js';
 export { createMailClient } from './mail.js';
 
 function defaultStorage(): Storage | undefined {
