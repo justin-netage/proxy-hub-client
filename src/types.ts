@@ -70,7 +70,8 @@ export interface InitOptions {
   /**
    * Inline config used when the bootstrap fetch throws (typically
    * localhost dev where the proxy hub isn't reachable). Production
-   * always prefers the network response.
+   * always prefers the network response. The dev fallback only kicks
+   * in after retries are exhausted.
    */
   dev?: BootstrapConfig;
   /**
@@ -84,7 +85,55 @@ export interface InitOptions {
    * primarily by tests; production callers shouldn't need this.
    */
   fetch?: typeof fetch;
+  /**
+   * Per-attempt timeout for the bootstrap fetch in milliseconds. On
+   * expiry the in-flight request is aborted and surfaced as a
+   * `SupabaseProxyBootstrapTimeoutError`. Defaults to 8000.
+   */
+  bootstrapTimeoutMs?: number;
+  /**
+   * Number of additional attempts after the first failed attempt. Only
+   * triggered on network errors, timeouts, or 5xx responses — 4xx
+   * responses are surfaced immediately. Defaults to 2 (3 total attempts).
+   */
+  retries?: number;
+  /**
+   * Initial delay between retry attempts in milliseconds. Doubled per
+   * attempt (e.g. 500ms, 1000ms, 2000ms…). Defaults to 500.
+   */
+  retryBackoffMs?: number;
+  /**
+   * Max age of a persisted (localStorage) bootstrap entry. Entries
+   * younger than this are served immediately while a background
+   * revalidation runs (stale-while-revalidate). Entries older than this
+   * are discarded and a fresh fetch is performed. Defaults to 3,600,000
+   * (1 hour). Server `Cache-Control: max-age=N` overrides this on a
+   * per-entry basis.
+   */
+  bootstrapMaxAgeMs?: number;
+  /**
+   * Disable the stale-while-revalidate cache layer. When `false` (the
+   * default), a cached entry is served immediately and a background
+   * revalidation is kicked off. Set to `true` to always wait for a
+   * fresh fetch. Defaults to `true` (SWR enabled).
+   *
+   * Pass `false` to opt out — i.e. `bootstrapStaleWhileRevalidate: false`.
+   */
+  bootstrapStaleWhileRevalidate?: boolean;
 }
+
+/**
+ * Public state machine emitted to `subscribeBootstrapState` listeners.
+ * Consumers can render real error UI instead of a spinner that never
+ * resolves.
+ */
+export type BootstrapState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready' }
+  | { status: 'error'; error: Error };
+
+export type BootstrapStateListener = (state: BootstrapState) => void;
 
 export interface InitResult {
   /** Configured Supabase client pointed at the proxy. */
