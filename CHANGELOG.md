@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.5.0
+
+Adds an authenticated, server-only mail client for backend senders.
+
+### Added
+
+- **`createServerMailClient(options)`** — a SERVER-ONLY mail client that
+  sends through the proxy hub's authenticated `POST /api/mail/send-key`
+  endpoint using the site's per-site `api_key` as a bearer token. For
+  trusted backends (Supabase Edge Functions, payment webhooks, cron jobs)
+  that need to send transactional mail outside of a browser form, where
+  there is no `Origin` header and no captcha. The hub still enforces the
+  site's mail-enabled gate, sender-domain authorisation, recipient
+  defaults, and audit logging.
+  - Resolve the endpoint with `baseUrl` (hub origin), an explicit
+    `mailUrl`, or `bootstrapUrl` (swaps `/api/bootstrap` → `/api/mail/send-key`).
+  - Warns if instantiated in a browser-like environment, since the
+    `api_key` is a secret that must never ship to the client.
+- New exported types: `ServerMailClient`, `ServerSendMailInput`
+  (`SendMailInput` minus `captchaToken`), and `CreateServerMailClientOptions`.
+
+### Changed
+
+- Internal: the POST/response-parsing/timeout logic shared by the browser
+  and server mail clients now lives in one module (`mailTransport.ts`), so
+  the two clients interpret hub responses identically. No behaviour change
+  for `createMailClient`.
+
 ## 1.4.0
 
 Resilience and observability for `initProxiedSupabase`. Consumer apps had been

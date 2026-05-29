@@ -18,6 +18,9 @@ export type {
   SendMailResult,
   MailClient,
   CreateMailClientOptions,
+  ServerSendMailInput,
+  ServerMailClient,
+  CreateServerMailClientOptions,
 } from './types.js';
 export { createProxyUrl } from './proxyUrl.js';
 export {
@@ -31,6 +34,7 @@ export {
   _resetBootstrapCache,
 } from './bootstrap.js';
 export { createMailClient } from './mail.js';
+export { createServerMailClient } from './mailServer.js';
 
 function defaultStorage(): Storage | undefined {
   if (typeof window === 'undefined') return undefined;

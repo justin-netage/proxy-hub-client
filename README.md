@@ -94,6 +94,57 @@ export const { supabase, proxyUrl } = createProxiedSupabase({
 });
 ```
 
+### Sending mail from a browser form
+
+`initProxiedSupabase` returns a `mail` client wired to the hub's public
+`POST /api/mail/send` endpoint for the current site. Use it for contact /
+enquiry forms. The hub identifies the site by Host header and fills in the
+from-address, recipient defaults, and rate limits from the site's dashboard
+config; the browser only supplies the message:
+
+```ts
+const { mail } = await initProxiedSupabase();
+const res = await mail.sendMail({
+  subject: 'New enquiry',
+  html: '<p>…</p>',
+  formType: 'contact',
+});
+if (!res.ok) showError(res.error);
+```
+
+### Sending mail from a backend (server-only)
+
+Browser forms can't cover transactional mail that fires outside a form —
+order confirmations from a payment webhook, welcome emails from an edge
+function, alerts from a cron job. Those run server-side with no browser
+`Origin` and no captcha, so they use a separate authenticated endpoint:
+`POST /api/mail/send-key`, with the site's per-site `api_key` as a bearer
+token.
+
+```ts
+import { createServerMailClient } from '@justin-netage/supabase-proxy-client';
+
+// e.g. inside a Supabase Edge Function (Deno)
+const mail = createServerMailClient({
+  apiKey: Deno.env.get('PROXY_HUB_SITE_KEY')!, // server secret — NEVER in the browser
+  baseUrl: 'https://data.example.com',          // hub origin; /api/mail/send-key is appended
+});
+
+const res = await mail.sendMail({
+  to: order.customerEmail,
+  subject: `Order ${order.ref} confirmed`,
+  html,
+  formType: 'order-confirmation',
+});
+```
+
+The hub resolves the site from the key and still enforces the site's
+mail-enabled gate, sender-domain authorisation, recipient defaults, and
+`mail_log` audit trail. **The `api_key` is a secret** — keep it in your
+server's secret store and never import `createServerMailClient` into code
+that ships to the browser. See the hub's `docs/MAIL_SEND_KEY.md` for the
+full endpoint contract.
+
 ## API
 
 ### `initProxiedSupabase(options?)`
