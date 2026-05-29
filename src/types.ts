@@ -208,6 +208,52 @@ export interface MailClient {
   sendMail(input: SendMailInput): Promise<SendMailResult>;
 }
 
+/**
+ * Body of a server-authenticated sendMail() call. Identical to
+ * `SendMailInput` minus `captchaToken`: the authenticated server route
+ * (`/api/mail/send-key`) never runs a captcha because there is no browser.
+ */
+export type ServerSendMailInput = Omit<SendMailInput, 'captchaToken'>;
+
+export interface ServerMailClient {
+  sendMail(input: ServerSendMailInput): Promise<SendMailResult>;
+}
+
+/**
+ * Options for `createServerMailClient`. SERVER-ONLY: the `apiKey` is the
+ * site's per-site secret and must never be bundled into browser code.
+ * Use this from Supabase Edge Functions, webhooks, cron jobs, or any
+ * other trusted backend that needs to send mail outside of a browser form.
+ */
+export interface CreateServerMailClientOptions {
+  /**
+   * The site's per-site `api_key` (the rotatable UUID shown in the proxy
+   * hub dashboard). Sent as `Authorization: Bearer <apiKey>`. The hub
+   * resolves the site from this key. Keep it in a server secret store —
+   * never ship it to the browser.
+   */
+  apiKey: string;
+  /**
+   * Hub origin to send through, e.g. `https://data.example.com`. The
+   * endpoint path `/api/mail/send-key` is appended automatically. Provide
+   * this, `mailUrl`, or `bootstrapUrl`.
+   */
+  baseUrl?: string;
+  /**
+   * Explicit full endpoint URL. Wins over `baseUrl`/`bootstrapUrl` when set.
+   */
+  mailUrl?: string;
+  /**
+   * Derive the endpoint from a bootstrap URL by swapping
+   * `/api/bootstrap` → `/api/mail/send-key`.
+   */
+  bootstrapUrl?: string;
+  /** Inject a fetch implementation. Defaults to the global `fetch`. */
+  fetch?: typeof fetch;
+  /** Per-request timeout in milliseconds. Defaults to 15000. */
+  timeoutMs?: number;
+}
+
 export interface CreateMailClientOptions {
   /**
    * URL of the hub's /api/mail/send endpoint. If omitted, derived from
