@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.6.0
+
+Adds attachment support to the server-only mail client.
+
+### Added
+
+- **`attachments` on `ServerSendMailInput`** — `createServerMailClient`'s
+  `sendMail()` now accepts an optional `attachments` array, passed through
+  to the hub's authenticated `POST /api/mail/send-key` endpoint. Use it to
+  attach generated files (PDF invoices, reports) or inline images
+  (`disposition: 'inline'` + `contentId`, referenced from the html as
+  `cid:…`). Hub-enforced limits: max 5 attachments, total base64 content
+  ≤ 10 MB (~7.5 MB decoded).
+- New exported type: `MailAttachment`
+  (`{ content, filename, type?, disposition?, contentId? }`, mirroring
+  SendGrid's v3 attachment shape).
+
+Attachments remain server-only: the public browser `/api/mail/send` route
+rejects bodies that carry them, so `SendMailInput` is unchanged.
+
 ## 1.5.0
 
 Adds an authenticated, server-only mail client for backend senders.

@@ -100,6 +100,49 @@ describe('createServerMailClient', () => {
     });
   });
 
+  it('passes attachments through in the JSON request body', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    const mail = createServerMailClient({
+      apiKey: 'k',
+      baseUrl: 'https://data.example.com',
+      fetch: fetchSpy as unknown as typeof fetch,
+    });
+    await mail.sendMail({
+      to: 'customer@example.com',
+      subject: 'Invoice INV-42',
+      html: '<p>see attached</p><img src="cid:logo-1">',
+      attachments: [
+        {
+          content: 'JVBERi0xLjQK',
+          filename: 'invoice_INV-42.pdf',
+          type: 'application/pdf',
+        },
+        {
+          content: 'iVBORw0KGgo=',
+          filename: 'logo.png',
+          type: 'image/png',
+          disposition: 'inline',
+          contentId: 'logo-1',
+        },
+      ],
+    });
+    const body = JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string);
+    expect(body.attachments).toEqual([
+      {
+        content: 'JVBERi0xLjQK',
+        filename: 'invoice_INV-42.pdf',
+        type: 'application/pdf',
+      },
+      {
+        content: 'iVBORw0KGgo=',
+        filename: 'logo.png',
+        type: 'image/png',
+        disposition: 'inline',
+        contentId: 'logo-1',
+      },
+    ]);
+  });
+
   it('surfaces a non-2xx hub error (e.g. 401 invalid key)', async () => {
     const fetchSpy = vi.fn().mockResolvedValue(
       jsonResponse({ ok: false, error: 'Invalid api key' }, { status: 401 })
