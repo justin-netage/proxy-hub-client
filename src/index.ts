@@ -18,6 +18,7 @@ export type {
   SendMailResult,
   MailClient,
   CreateMailClientOptions,
+  MailAttachment,
   ServerSendMailInput,
   ServerMailClient,
   CreateServerMailClientOptions,

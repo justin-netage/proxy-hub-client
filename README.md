@@ -145,6 +145,33 @@ server's secret store and never import `createServerMailClient` into code
 that ships to the browser. See the hub's `docs/MAIL_SEND_KEY.md` for the
 full endpoint contract.
 
+#### Attachments (server-only)
+
+`sendMail()` on the server client accepts an `attachments` array — e.g.
+a generated PDF invoice, or an inline logo referenced from the html as
+`<img src="cid:logo-1">`:
+
+```ts
+await mail.sendMail({
+  to: order.customerEmail,
+  subject: `Invoice ${order.ref}`,
+  html,
+  attachments: [
+    { content: invoiceBase64, filename: `invoice_${order.ref}.pdf`, type: 'application/pdf' },
+    { content: logoBase64, filename: 'logo.png', type: 'image/png', disposition: 'inline', contentId: 'logo-1' },
+  ],
+});
+```
+
+Each attachment is `{ content, filename, type?, disposition?, contentId? }`
+with `content` as base64 of the file bytes. Hub limits: max **5**
+attachments per message, total base64 content ≤ **10 MB** (~7.5 MB
+decoded), `filename` free of path separators and CR/LF, and
+`disposition: 'inline'` requires a `contentId`. Attachments are accepted
+**only** on the authenticated `/send-key` route — the public browser
+`/send` route rejects a body that carries them, so the browser client's
+`SendMailInput` deliberately has no `attachments` field.
+
 ## API
 
 ### `initProxiedSupabase(options?)`

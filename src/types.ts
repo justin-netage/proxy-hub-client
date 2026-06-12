@@ -209,11 +209,58 @@ export interface MailClient {
 }
 
 /**
- * Body of a server-authenticated sendMail() call. Identical to
- * `SendMailInput` minus `captchaToken`: the authenticated server route
- * (`/api/mail/send-key`) never runs a captcha because there is no browser.
+ * A single email attachment. Shape mirrors SendGrid's v3 mail/send
+ * attachments (camelCase on the wire; the hub maps `contentId` →
+ * `content_id` for the provider).
+ *
+ * SERVER-ONLY: the hub accepts attachments exclusively on the
+ * authenticated `/api/mail/send-key` route. The public browser
+ * `/api/mail/send` route rejects any body that carries them (400),
+ * which is why `SendMailInput` has no `attachments` field.
+ *
+ * Hub-enforced limits (see the hub's `docs/MAIL_SEND_KEY.md`):
+ * - max 5 attachments per message,
+ * - total base64 `content` across all attachments ≤ 10 MB
+ *   (~7.5 MB of decoded file bytes),
+ * - `filename` ≤ 255 chars, no `/`, `\`, or CR/LF.
  */
-export type ServerSendMailInput = Omit<SendMailInput, 'captchaToken'>;
+export interface MailAttachment {
+  /** Base64-encoded file bytes. Required, non-empty. */
+  content: string;
+  /** Filename shown to the recipient, e.g. "invoice_1a2b.pdf". */
+  filename: string;
+  /**
+   * MIME type, e.g. "application/pdf". Defaults to
+   * "application/octet-stream" on the hub when omitted.
+   */
+  type?: string;
+  /**
+   * How the mail client should present the file. Defaults to
+   * "attachment". Use "inline" for images referenced from the html
+   * (requires `contentId`).
+   */
+  disposition?: 'attachment' | 'inline';
+  /**
+   * Content-ID for inline attachments, referenced from the html as
+   * `<img src="cid:logo-1">`. Required when `disposition` is "inline".
+   */
+  contentId?: string;
+}
+
+/**
+ * Body of a server-authenticated sendMail() call. Identical to
+ * `SendMailInput` minus `captchaToken` (the authenticated server route,
+ * `/api/mail/send-key`, never runs a captcha because there is no
+ * browser) plus optional `attachments`, which only this route accepts.
+ */
+export type ServerSendMailInput = Omit<SendMailInput, 'captchaToken'> & {
+  /**
+   * Files to attach. Max 5, total base64 content ≤ 10 MB. The dedupe
+   * key includes attachment content, so two sends that differ only in
+   * attachments are not deduped against each other.
+   */
+  attachments?: MailAttachment[];
+};
 
 export interface ServerMailClient {
   sendMail(input: ServerSendMailInput): Promise<SendMailResult>;

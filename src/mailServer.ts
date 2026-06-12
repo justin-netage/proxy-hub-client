@@ -37,6 +37,20 @@ function resolveServerMailUrl(opts: CreateServerMailClientOptions): string {
  * The hub still enforces the site's mail-enabled gate, sender-domain
  * authorisation, recipient defaults, and audit logging.
  *
+ * Unlike the browser client, this route accepts `attachments` (max 5,
+ * total base64 content ≤ 10 MB) — e.g. a generated PDF invoice:
+ *
+ * ```ts
+ * await mail.sendMail({
+ *   to: order.customerEmail,
+ *   subject: `Invoice ${order.ref}`,
+ *   html,
+ *   attachments: [
+ *     { content: invoiceBase64, filename: `invoice_${order.ref}.pdf`, type: 'application/pdf' },
+ *   ],
+ * });
+ * ```
+ *
  * SECURITY: the `apiKey` is a secret. Never import this module into code
  * that ships to the browser, and never embed the key in a client bundle.
  *
